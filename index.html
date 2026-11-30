@@ -51,6 +51,20 @@
   .t2 .nm { vertical-align: bottom; font-size: 15px; }
   .appr { margin-top: 46px; font-weight: bold; font-size: 22px; text-align: left; padding-left: 10px; }
 
+
+  .tabs { display:flex; gap:8px; margin-bottom:12px; }
+  .tabs button { flex:1; background:#fff; color:#0b5d3b; border:2px solid #0b5d3b; font-weight:bold; }
+  .tabs button.on { background:#0b5d3b; color:#fff; }
+  .save { background:#1a7f37; color:#fff; width:100%; font-size:17px; padding:14px; margin-bottom:8px; }
+  .sbtn { background:#0b5d3b; color:#fff; padding:8px 12px; font-size:14px; flex:0 0 auto; }
+  .sbtn.alt { background:#2563a8; }
+  .sbtn.red { background:#c0392b; }
+  .item .meta { font-weight:bold; font-size:16px; }
+  .item .sub { font-size:13px; color:#555; margin:3px 0 8px; }
+  .item .btns { display:flex; gap:6px; flex-wrap:wrap; }
+  #editbar { display:none; background:#fff3cd; border:1px solid #e0c36a; border-radius:8px; padding:8px 12px; margin-bottom:12px; font-size:14px; }
+  #toast { position:fixed; bottom:18px; left:50%; transform:translateX(-50%); background:#222; color:#fff; padding:10px 18px; border-radius:20px; font-size:15px; display:none; z-index:99; }
+  @media print { .tabs, #toast, #editbar { display:none !important; } }
   @media print {
     body { background: #fff; }
     .panel { display: none; }
@@ -62,6 +76,10 @@
 <body>
 
 <div class="panel">
+  <div class="tabs"><button id="tabNew" class="on">محضر جديد</button><button id="tabSaved">المحاضر المحفوظة</button></div>
+  <div id="savedview" style="display:none"><div id="savedlist"></div></div>
+  <div id="formview">
+  <div id="editbar"></div>
   <div class="card">
     <h3>البيانات الأساسية</h3>
     <div class="row">
@@ -103,10 +121,13 @@
     <button class="add" id="addMem">+ إضافة عضو</button>
   </div>
 
+  <button class="save" id="saveBtn">حفظ المحضر</button>
   <button class="print" id="printBtn">طباعة / حفظ PDF</button>
   <div class="hint" style="text-align:center;margin:6px 0 14px">في نافذة الطباعة اختر الطابعة مباشرة (أو "حفظ كـ PDF" لو عايز ملف)، والورق A4 بدون هوامش.</div>
   <div class="hint" style="margin-bottom:6px">معاينة المحضر:</div>
+  </div>
 </div>
+<div id="toast"></div>
 
 <div id="pvwrap"><div id="sheet"></div></div>
 
@@ -285,6 +306,7 @@ function buildCurs(){
     const d = document.createElement('div'); d.className = 'cur';
     d.innerHTML = '<b>'+CURS[k].label+'</b><input inputmode="decimal" placeholder="المبلغ بالأرقام"><textarea placeholder="المبلغ بالحروف (تلقائي)"></textarea>';
     const [inp, ta] = d.querySelectorAll('input,textarea');
+    inp.value = S.amounts[k].n || ''; ta.value = S.amounts[k].w || '';
     inp.addEventListener('input', () => { S.amounts[k].n = inp.value; S.amounts[k].w = tafqeet(inp.value, k); ta.value = S.amounts[k].w; renderSheet(); });
     ta.addEventListener('input', () => { S.amounts[k].w = ta.value; renderSheet(); });
     box.appendChild(d);
@@ -337,6 +359,72 @@ $('match').addEventListener('change', e => { S.match = e.target.value; renderShe
 $('printBtn').onclick = () => (function(){ var n=new Date(), t=S.t1||(pad(n.getHours())+':'+pad(n.getMinutes())), nm=(S.date||'')+'_'+t.replace(':','-'); document.title=nm; if(window.Android) Android.print(nm); else window.print(); })();
 
 buildCurs(); buildCusts(); buildMems(); renderSheet();
+
+/* ---------------- Saved minutes (on this device) ---------------- */
+const SKEY = 'treasury_saved_v1';
+let editingId = null;
+function getSaved(){ try { const a = JSON.parse(localStorage.getItem(SKEY) || '[]'); return Array.isArray(a) ? a : []; } catch(e){ return []; } }
+function putSaved(a){ try { localStorage.setItem(SKEY, JSON.stringify(a)); return true; } catch(e){ return false; } }
+function toast(m){ const t = $('toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => { t.style.display = 'none'; }, 2200); }
+function snapshot(){ return JSON.parse(JSON.stringify({branch:S.branch, mtype:S.mtype, date:S.date, t1:S.t1, t2:S.t2, close:S.close, match:S.match, amounts:S.amounts, custs:S.custs, mems:S.mems})); }
+function applySnapshot(r){
+  const x = JSON.parse(JSON.stringify(r));
+  S.branch = x.branch || ''; S.mtype = x.mtype; S.date = x.date || ''; S.t1 = x.t1 || ''; S.t2 = x.t2 || ''; S.close = x.close || ''; S.match = x.match || 'مطابقة';
+  for (const k of Object.keys(CURS)) S.amounts[k] = (x.amounts && x.amounts[k]) || {n:'',w:''};
+  S.custs = (x.custs && x.custs.length) ? x.custs : [{t:'السيد',n:''}];
+  S.mems = (x.mems && x.mems.length) ? x.mems : [{t:'السيد',n:'',r:''}];
+  $('mtype').value = S.mtype; $('branch').value = S.branch; $('date').value = S.date; $('dayname').value = dayName(S.date);
+  $('t1').value = S.t1; $('t2').value = S.t2; $('close').value = S.close; $('match').value = S.match;
+  buildCurs(); buildCusts(); buildMems(); persist(); renderSheet();
+}
+function showView(v){
+  $('formview').style.display = v === 'form' ? 'block' : 'none';
+  $('pvwrap').style.display = v === 'form' ? 'block' : 'none';
+  $('savedview').style.display = v === 'saved' ? 'block' : 'none';
+  $('tabNew').className = v === 'form' ? 'on' : ''; $('tabSaved').className = v === 'saved' ? 'on' : '';
+  if (v === 'saved') renderSaved(); else fit();
+  window.scrollTo(0,0);
+}
+function updEditBar(){
+  const b = $('editbar');
+  if (editingId){ b.style.display = 'block'; b.textContent = 'أنت بتعدل في محضر محفوظ. زرار "حفظ المحضر" هيحفظ التعديل في نفس المحضر.'; }
+  else b.style.display = 'none';
+  $('saveBtn').textContent = editingId ? 'حفظ التعديل' : 'حفظ المحضر';
+}
+function savedTitle(r){ return (fmtDate(r.date) || 'بدون تاريخ') + ' - ' + r.mtype; }
+function renderSaved(){
+  const box = $('savedlist'); const a = getSaved().slice().sort((p,q) => (q.savedAt||0) - (p.savedAt||0));
+  if (!a.length){ box.innerHTML = '<div class="card"><div class="hint" style="font-size:15px;text-align:center">لسه مفيش محاضر محفوظة. املأ المحضر واضغط "حفظ المحضر".</div></div>'; return; }
+  box.innerHTML = '';
+  a.forEach(r => {
+    const d = document.createElement('div'); d.className = 'card item';
+    const cust = (r.custs||[]).map(c => c.n).filter(Boolean).join('، ');
+    d.innerHTML = '<div class="meta">'+esc(savedTitle(r))+'</div><div class="sub">الفرع: '+esc(r.branch)+(r.date ? ' - '+esc(dayName(r.date)) : '')+(cust ? '<br>أمناء العهدة: '+esc(cust) : '')+'</div>'+
+      '<div class="btns"><button class="sbtn o">فتح وتعديل</button><button class="sbtn alt c">نسخ كمحضر جديد</button><button class="sbtn red x">حذف</button></div>';
+    d.querySelector('.o').onclick = () => { applySnapshot(r); editingId = r.id; updEditBar(); showView('form'); };
+    d.querySelector('.c').onclick = () => {
+      applySnapshot(r); editingId = null;
+      const n = new Date(); S.date = n.getFullYear()+'-'+pad(n.getMonth()+1)+'-'+pad(n.getDate());
+      $('date').value = S.date; $('dayname').value = dayName(S.date); renderSheet();
+      updEditBar(); showView('form'); toast('نسخة جديدة: غيّر النوع والتاريخ ثم احفظ');
+    };
+    const x = d.querySelector('.x'); let armed = false;
+    x.onclick = () => {
+      if (!armed){ armed = true; x.textContent = 'اضغط تاني للتأكيد'; setTimeout(() => { armed = false; x.textContent = 'حذف'; }, 3000); return; }
+      putSaved(getSaved().filter(z => z.id !== r.id)); if (editingId === r.id){ editingId = null; updEditBar(); } renderSaved(); toast('تم الحذف');
+    };
+    box.appendChild(d);
+  });
+}
+$('saveBtn').onclick = () => {
+  const a = getSaved(); const snap = snapshot(); snap.savedAt = Date.now();
+  if (editingId && a.some(z => z.id === editingId)){ snap.id = editingId; a[a.findIndex(z => z.id === editingId)] = snap; }
+  else { snap.id = 'm' + Date.now() + Math.floor(Math.random()*1000); editingId = snap.id; a.push(snap); }
+  if (putSaved(a)){ updEditBar(); toast('تم حفظ المحضر'); } else toast('تعذر الحفظ على الجهاز');
+};
+$('tabNew').onclick = () => showView('form');
+$('tabSaved').onclick = () => showView('saved');
+updEditBar();
 </script>
 <script>if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function(){});</script></body>
 </html>
