@@ -97,7 +97,7 @@
       <div><label>نهاية الجرد (الساعة)</label><input type="time" id="t2"></div>
     </div>
     <div class="row">
-      <div><label>تاريخ الإقفال المطابق عليه</label><input type="date" id="close"></div>
+      <div id="closewrap"><label>تاريخ الإقفال المطابق عليه</label><input type="date" id="close"></div>
       <div><label>نتيجة المطابقة</label>
         <select id="match"><option>مطابقة</option><option>غير مطابقة</option></select></div>
     </div>
@@ -257,9 +257,10 @@ const blank = (v, w) => v ? esc(v) : '<span class="blank" style="min-width:'+(w|
 /* ---------------- Sheet ---------------- */
 function isMidDay(t){ return /نص اليوم|منتصف اليوم/.test(String(t||'')); }
 function matchTail(){
-  if (isMidDay(S.mtype)) return 'في تمام الساعة ' + blank(fmtTime(S.t2 || S.t1), 60);
+  if (isMidDay(S.mtype)) return 'في تمام الساعة ' + blank(fmtTime(S.t1), 60);
   return 'على اقفال يوم ' + blank(fmtDate(S.close), 90);
 }
+function syncTypeFields(){ const w = $('closewrap'); if (w) w.style.display = isMidDay(S.mtype) ? 'none' : ''; }
 function renderSheet(){
   const logo = '<img src="'+LOGO+'">';
   let rows = '';
@@ -351,7 +352,7 @@ function buildMems(){
 $('addCust').onclick = () => { S.custs.push({t:'السيد',n:''}); persist(); buildCusts(); renderSheet(); };
 $('addMem').onclick = () => { S.mems.push({t:'السيد',n:'',r:''}); persist(); buildMems(); renderSheet(); };
 
-$('mtype').value = S.mtype; $('mtype').addEventListener('change', e => { S.mtype = e.target.value; persist(); renderSheet(); });
+$('mtype').value = S.mtype; $('mtype').addEventListener('change', e => { S.mtype = e.target.value; persist(); syncTypeFields(); renderSheet(); });
 $('branch').value = S.branch;
 $('branch').addEventListener('input', e => { S.branch = e.target.value; persist(); renderSheet(); });
 $('date').value = S.date;
@@ -363,7 +364,7 @@ $('close').addEventListener('input', e => { S.close = e.target.value; renderShee
 $('match').addEventListener('change', e => { S.match = e.target.value; renderSheet(); });
 $('printBtn').onclick = () => (function(){ var n=new Date(), t=S.t1||(pad(n.getHours())+':'+pad(n.getMinutes())), nm=(S.date||'')+'_'+t.replace(':','-'); document.title=nm; if(window.Android) Android.print(nm); else window.print(); })();
 
-buildCurs(); buildCusts(); buildMems(); renderSheet();
+buildCurs(); buildCusts(); buildMems(); syncTypeFields(); renderSheet();
 
 /* ---------------- Saved minutes (on this device) ---------------- */
 const SKEY = 'treasury_saved_v1';
@@ -380,7 +381,7 @@ function applySnapshot(r){
   S.mems = (x.mems && x.mems.length) ? x.mems : [{t:'السيد',n:'',r:''}];
   $('mtype').value = S.mtype; $('branch').value = S.branch; $('date').value = S.date; $('dayname').value = dayName(S.date);
   $('t1').value = S.t1; $('t2').value = S.t2; $('close').value = S.close; $('match').value = S.match;
-  buildCurs(); buildCusts(); buildMems(); persist(); renderSheet();
+  buildCurs(); buildCusts(); buildMems(); persist(); syncTypeFields(); renderSheet();
 }
 function showView(v){
   $('formview').style.display = v === 'form' ? 'block' : 'none';
