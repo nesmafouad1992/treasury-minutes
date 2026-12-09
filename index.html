@@ -255,6 +255,11 @@ function fmtTime(v){ if(!v) return ''; let [h,m]=v.split(':').map(Number); const
 const blank = (v, w) => v ? esc(v) : '<span class="blank" style="min-width:'+(w||70)+'px"> </span>';
 
 /* ---------------- Sheet ---------------- */
+function isMidDay(t){ return /نص اليوم|منتصف اليوم/.test(String(t||'')); }
+function matchTail(){
+  if (isMidDay(S.mtype)) return 'في تمام الساعة ' + blank(fmtTime(S.t2 || S.t1), 60);
+  return 'على اقفال يوم ' + blank(fmtDate(S.close), 90);
+}
 function renderSheet(){
   const logo = '<img src="'+LOGO+'">';
   let rows = '';
@@ -279,7 +284,7 @@ function renderSheet(){
     '<p class="para">وقد أسفر الجرد على وجود الأرصدة النقدية التالية :-</p>'+
     '<table class="t1"><colgroup><col style="width:22%"><col style="width:26%"><col style="width:52%"></colgroup>'+
     '<tr><th>العملة</th><th>المبلغ بالارقام</th><th>المبلغ بالحروف</th></tr>'+rows+'</table>'+
-    '<p class="para">وقد تمت مطابقة هذه الأرصدة على سجلات الخزينة والأرصدة المستخرجة من الحاسب الآلى على اقفال يوم '+blank(fmtDate(S.close),90)+' .</p>'+
+    '<p class="para">وقد تمت مطابقة هذه الأرصدة على سجلات الخزينة والأرصدة المستخرجة من الحاسب الآلى '+matchTail()+' .</p>'+
     '<p class="para">ووجدت ( '+esc(S.match)+' ) وقد تم إعادة محتويات الخزينة وتسليمها إلى :</p>'+
     '<p class="para">'+custTxt+' '+role+' :</p>'+
     '<p class="para" style="text-align:center">وقد تم الإنتهاء من الجرد فى تمام الساعة '+blank(fmtTime(S.t2),60)+'</p>'+
